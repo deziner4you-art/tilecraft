@@ -29,11 +29,12 @@ app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '30d' }));
 app.post('/api/upload', requireRole('OWNER'), async (req, res) => {
   const { dataUrl } = req.body || {};
   if (typeof dataUrl !== 'string') return res.status(400).json({ error: 'dataUrl is required' });
-  const m = dataUrl.match(/^data:image\/(png|jpeg|jpg|webp|gif);base64,([A-Za-z0-9+/=\s]+)$/);
-  if (!m) return res.status(400).json({ error: 'Only PNG, JPG, WEBP, or GIF images are supported' });
-  const ext = m[1] === 'jpeg' ? 'jpg' : m[1];
+  const m = dataUrl.match(/^data:image\/(png|jpeg|jpg|pjpeg|jfif|webp|gif|avif);base64,([A-Za-z0-9+/=\s]+)$/i);
+  if (!m) return res.status(400).json({ error: 'Only PNG, JPG, WEBP, AVIF, or GIF images are supported' });
+  const rawType = m[1].toLowerCase();
+  const ext = ['jpeg', 'pjpeg', 'jfif'].includes(rawType) ? 'jpg' : rawType;
   const buf = Buffer.from(m[2], 'base64');
-  if (buf.length > 10 * 1024 * 1024) return res.status(413).json({ error: 'Image must be 10MB or smaller' });
+  if (buf.length > 20 * 1024 * 1024) return res.status(413).json({ error: 'Image must be 20MB or smaller' });
   try {
     const storeFolder = String(req.user.storeId || 'default-store').replace(/[^a-zA-Z0-9_-]/g, '');
     const targetDir = path.join(UPLOAD_DIR, storeFolder);

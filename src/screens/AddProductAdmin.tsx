@@ -109,16 +109,24 @@ export default function AddProductAdmin() {
   const handleImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      const url = await uploadImageFile(file);
-      setImageUrl(url);
+      try {
+        const url = await uploadImageFile(file);
+        setImageUrl(url);
+      } catch (err: any) {
+        alert(err.message || 'Image upload failed');
+      }
     }
   };
 
   const handleBannerImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      const url = await uploadImageFile(file);
-      setBannerImage(url);
+      try {
+        const url = await uploadImageFile(file);
+        setBannerImage(url);
+      } catch (err: any) {
+        alert(err.message || 'Banner upload failed');
+      }
     }
   };
 
