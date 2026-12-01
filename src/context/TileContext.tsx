@@ -4,6 +4,7 @@ import { generateId } from '../utils/conversions';
 import { authHeaders } from '../utils/authFetch';
 
 import { API_URL, withStoreQuery } from '../utils/api';
+import { uiToast } from '../utils/ui';
 
 interface TileContextType {
   products: Product[];
@@ -121,14 +122,14 @@ export const TileProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        alert(err.error || 'Failed to save product');
+        uiToast(err.error || 'Failed to save product', 'error');
         return null;
       }
       setProducts(prev => [...prev, newProduct]);
       return newProduct.id;
     } catch (e) {
       console.error(e);
-      alert('Failed to save to backend');
+      uiToast('Failed to save to backend', 'error');
       return null;
     }
   };
@@ -142,7 +143,7 @@ export const TileProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        alert(err.error || 'Failed to update product');
+        uiToast(err.error || 'Failed to update product', 'error');
         return false;
       }
       setProducts(prev => prev.map(p => p.id === id ? { ...productData, id } : p));

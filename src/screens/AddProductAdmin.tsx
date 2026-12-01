@@ -16,6 +16,7 @@ import SuperAdminPanel from './SuperAdminPanel';
 import { printProductQrLabels } from '../utils/qrPrint';
 import { authHeaders, clearAuthSession, getAuthUser, getToken, setAuthSession } from '../utils/authFetch';
 import { resolveMediaUrl, uploadImageFile } from '../utils/media';
+import { uiToast } from '../utils/ui';
 
 import { API_URL } from '../utils/api';
 
@@ -113,7 +114,7 @@ export default function AddProductAdmin() {
         const url = await uploadImageFile(file);
         setImageUrl(url);
       } catch (err: any) {
-        alert(err.message || 'Image upload failed');
+        uiToast(err.message || 'Image upload failed', 'error');
       }
     }
   };
@@ -125,7 +126,7 @@ export default function AddProductAdmin() {
         const url = await uploadImageFile(file);
         setBannerImage(url);
       } catch (err: any) {
-        alert(err.message || 'Banner upload failed');
+        uiToast(err.message || 'Banner upload failed', 'error');
       }
     }
   };
@@ -700,84 +701,6 @@ export default function AddProductAdmin() {
                 ))}
                 {adminProducts.length === 0 && <p className="text-slate-500 text-sm px-2 italic">No products in catalog yet.</p>}
               </div>
-
-              {/* Manage Banners */}
-              <div className="mt-12 bg-white/60 backdrop-blur-xl rounded-3xl p-6 shadow-xl shadow-fuchsia-100/50 border border-white/60">
-                <h2 className="text-xl font-bold text-slate-800 mb-6 px-2 flex items-center gap-2">
-                  <ImageIcon size={24} className="text-fuchsia-500" /> Manage Hero Banners
-                </h2>
-                
-                <form onSubmit={handleAddBanner} className="space-y-4 mb-8">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-sm font-bold text-slate-700 mb-2">Title</label>
-                      <input type="text" value={bannerTitle} onChange={e => setBannerTitle(e.target.value)} required className="w-full px-4 py-3 rounded-2xl border-2 border-white/80 bg-white/50 focus:bg-white focus:border-fuchsia-400 focus:ring-4 focus:ring-fuchsia-100 outline-none transition-all font-medium text-slate-700" placeholder="e.g. Summer Sale" />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-bold text-slate-700 mb-2">Subtitle</label>
-                      <input type="text" value={bannerSubtitle} onChange={e => setBannerSubtitle(e.target.value)} required className="w-full px-4 py-3 rounded-2xl border-2 border-white/80 bg-white/50 focus:bg-white focus:border-fuchsia-400 focus:ring-4 focus:ring-fuchsia-100 outline-none transition-all font-medium text-slate-700" placeholder="e.g. Enjoy 20% off all floor tiles" />
-                    </div>
-                  </div>
-                  
-                  <div>
-                    <label className="block text-sm font-bold text-slate-700 mb-2">Banner Image</label>
-                    <div className="flex items-center gap-4">
-                      {bannerImage ? (
-                        <div className="relative">
-                          <img src={resolveMediaUrl(bannerImage)} alt="Preview" className="h-20 w-40 object-cover rounded-xl border-2 border-fuchsia-200" />
-                          <button type="button" onClick={() => setBannerImage('')} className="absolute -top-2 -right-2 bg-rose-500 text-white rounded-full p-1 shadow-md hover:bg-rose-600"><X size={14}/></button>
-                        </div>
-                      ) : (
-                        <label className="flex items-center justify-center w-full sm:w-40 h-20 px-4 transition bg-white/50 border-2 border-white/80 border-dashed rounded-xl appearance-none cursor-pointer hover:border-fuchsia-400 hover:bg-fuchsia-50/50">
-                            <span className="flex items-center space-x-2 text-slate-500 font-bold text-sm">
-                                <ImageIcon size={20} className="text-fuchsia-400" />
-                                <span>Upload</span>
-                            </span>
-                            <input type="file" name="banner_file_upload" className="hidden" accept="image/*" onChange={handleBannerImageChange} />
-                        </label>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex gap-4">
-                    <button type="submit" disabled={!bannerTitle || !bannerSubtitle || !bannerImage} className="flex-1 py-4 bg-gradient-to-r from-fuchsia-600 to-pink-600 hover:from-fuchsia-500 hover:to-pink-500 disabled:from-slate-300 disabled:to-slate-400 disabled:cursor-not-allowed text-white rounded-2xl font-bold transition-all shadow-[0_8px_20px_rgba(217,70,239,0.3)] disabled:shadow-none hover:-translate-y-0.5 flex items-center justify-center gap-2">
-                      {editingBannerId ? (
-                        <><Check size={20} /> Update Banner</>
-                      ) : (
-                        <><PlusCircle size={20} /> Add New Banner</>
-                      )}
-                    </button>
-                    {editingBannerId && (
-                      <button type="button" onClick={cancelEditingBanner} className="px-6 py-4 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-2xl font-bold transition-all">
-                        Cancel
-                      </button>
-                    )}
-                  </div>
-                </form>
-
-                <div className="space-y-4">
-                  <h3 className="font-bold text-slate-700 px-2">Active Banners ({banners.length})</h3>
-                  {banners.map((b, i) => (
-                    <div key={b.id} className="bg-white/60 p-3 rounded-2xl border border-white/80 shadow-sm flex flex-col sm:flex-row gap-4 items-center backdrop-blur-md">
-                      <img src={resolveMediaUrl(b.image)} alt={b.title} className="w-full sm:w-32 h-20 object-cover rounded-xl shadow-sm border border-white shrink-0" />
-                      <div className="flex-1 w-full text-center sm:text-left">
-                        <p className="font-bold text-slate-800">{b.title}</p>
-                        <p className="text-sm text-slate-500">{b.subtitle}</p>
-                      </div>
-                      <div className="flex gap-2">
-                        <button onClick={() => startEditingBanner(b.id)} className="p-3 bg-blue-50 text-blue-500 hover:bg-blue-100 hover:text-blue-600 rounded-xl transition-colors shrink-0">
-                          <Edit2 size={20} />
-                        </button>
-                        <button onClick={() => deleteBanner(b.id)} className="p-3 bg-rose-50 text-rose-500 hover:bg-rose-100 hover:text-rose-600 rounded-xl transition-colors shrink-0">
-                          <Trash2 size={20} />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                  {banners.length === 0 && <p className="text-slate-500 text-sm px-2 italic">No banners active. Shop header will be hidden.</p>}
-                </div>
-              </div>
-
             </div>
           </div>
         </>

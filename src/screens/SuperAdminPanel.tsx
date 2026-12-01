@@ -3,6 +3,7 @@ import { Building2, Plus, Trash2, ExternalLink, ShieldAlert, CheckCircle2, Calen
 import { PlanTier, StoreSummary } from '../tileModuleTypes';
 import { API_URL } from '../utils/api';
 import { authHeaders } from '../utils/authFetch';
+import { uiConfirm } from '../utils/ui';
 
 const inputCls = 'w-full px-3 py-2 rounded-xl border-2 border-slate-200 bg-white focus:border-fuchsia-500 outline-none font-medium text-sm shadow-sm';
 const labelCls = 'block text-[11px] font-bold text-slate-500 mb-1';
@@ -72,7 +73,7 @@ export default function SuperAdminPanel() {
   };
 
   const deleteStore = async (s: StoreSummary) => {
-    if (!confirm(`Permanently delete "${s.name}" and ALL its products, invoices, and users?`)) return;
+    if (!(await uiConfirm({ title: `Delete "${s.name}"`, message: `Permanently delete "${s.name}" and ALL its products, invoices, and users? This cannot be undone.`, confirmText: 'Delete Shop' }))) return;
     try {
       const r = await fetch(`${API_URL}/super/stores/${s.id}`, { method: 'DELETE', headers: authHeaders() });
       const d = await r.json();

@@ -3,7 +3,8 @@ import cors from 'cors';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { randomUUID } from 'crypto';
+import { randomUUID, createHmac, timingSafeEqual } from 'crypto';
+import { spawn } from 'child_process';
 import { getDb } from './database.js';
 import { registerPosRoutes } from './pos.js';
 import { registerFinanceRoutes } from './finance.js';
@@ -17,7 +18,44 @@ const proPlan = requirePlan('PRO', 'ENTERPRISE');
 const entPlan = requirePlan('ENTERPRISE');
 
 app.use(cors());
-app.use(express.json({ limit: '50mb' }));
+app.use(express.json({
+  limit: '50mb',
+  verify: (req, _res, buf) => { req.rawBody = buf; },
+}));
+
+// Auto-deploy webhook for GitHub push -> main (HMAC-SHA256 verified)
+let deployInProgress = false;
+app.post('/api/deploy/webhook', (req, res) => {
+  const secret = process.env.DEPLOY_WEBHOOK_SECRET;
+  if (!secret) return res.status(503).json({ error: 'Auto-deploy webhook not configured on this server' });
+  const sig = String(req.headers['x-hub-signature-256'] || '');
+  const expected = 'sha256=' + createHmac('sha256', secret).update(req.rawBody || Buffer.alloc(0)).digest('hex');
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) {
+    return res.status(401).json({ error: 'Invalid webhook signature' });
+  }
+  const event = String(req.headers['x-github-event'] || '');
+  if (event === 'ping') return res.json({ ok: true, pong: true });
+  if (event !== 'push' || req.body?.ref !== 'refs/heads/main') {
+    return res.json({ ok: true, ignored: true, event, ref: req.body?.ref });
+  }
+  if (deployInProgress) return res.status(202).json({ ok: true, status: 'already_deploying' });
+
+  deployInProgress = true;
+  const projectRoot = path.resolve(__dirname, '..');
+  const cmd = [
+    `echo "=== Deploy started $(date -u) ===" >> deploy.log`,
+    `git pull origin main >> deploy.log 2>&1`,
+    `(git diff --name-only HEAD@{1} HEAD 2>/dev/null | grep -q package-lock.json && npm install >> deploy.log 2>&1 || true)`,
+    `npm run build >> deploy.log 2>&1`,
+    `pm2 restart tilecraft-backend >> deploy.log 2>&1`,
+  ].join(' && ');
+  const child = spawn('bash', ['-lc', cmd], { cwd: projectRoot, detached: true, stdio: 'ignore' });
+  child.unref();
+  setTimeout(() => { deployInProgress = false; }, 120000);
+  res.status(202).json({ ok: true, status: 'deploying' });
+});
 
 // Static uploads directory (replaces Base64 DB bloat for multi-shop SaaS)
 const __filename = fileURLToPath(import.meta.url);

@@ -1,6 +1,7 @@
 import QRCode from 'qrcode';
 import { Product } from '../tileModuleTypes';
 import { PRICING_UNIT_LABEL } from './estimate';
+import { printHtmlInFrame } from './ui';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
@@ -22,9 +23,7 @@ export async function printProductQrLabels(products: Product[], shopName: string
       </div>`;
   }));
 
-  const w = window.open('', '_blank');
-  if (!w) { alert('Please allow pop-ups to print QR labels.'); return; }
-  w.document.write(`<!doctype html><html><head><title>QR Labels</title><style>
+  printHtmlInFrame(`<!doctype html><html><head><title>QR Labels</title><style>
     body{font-family:Arial,sans-serif;margin:16px}
     .grid{display:flex;flex-wrap:wrap;gap:12px}
     .card{width:260px;border:2px solid #222;border-radius:12px;padding:12px;text-align:center;page-break-inside:avoid}
@@ -33,7 +32,5 @@ export async function printProductQrLabels(products: Product[], shopName: string
     .name{font-size:16px;font-weight:700;margin-top:4px}
     .price{font-size:14px;margin-top:2px}
     .hint{font-size:11px;color:#666;margin-top:6px}
-  </style></head><body><div class="grid">${cards.join('')}</div>
-  <script>window.onload=function(){setTimeout(function(){window.print()},300)}</script></body></html>`);
-  w.document.close();
+  </style></head><body><div class="grid">${cards.join('')}</div></body></html>`);
 }

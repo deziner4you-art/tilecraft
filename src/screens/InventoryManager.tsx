@@ -268,13 +268,28 @@ function StockInForm({ inventory, warehouses, onDone, onError, onWarehouseAdded 
   onWarehouseAdded: () => void;
 }) {
   const [productId, setProductId] = useState('');
-  const [warehouseId, setWarehouseId] = useState('main-showroom');
+  const [warehouseId, setWarehouseId] = useState(warehouses[0]?.id || '');
+  useEffect(() => {
+    if (!warehouseId && warehouses.length > 0) setWarehouseId(warehouses[0].id);
+  }, [warehouses, warehouseId]);
   const [f, setF] = useState({
     batchCode: '', shadeNo: '', caliber: '', containerNo: '', supplierName: '',
     boxes: '', looseTiles: '', unitPrice: '', exchangeRate: '1', freight: '', customs: '', clearing: '', otherCosts: '', note: '',
   });
   const [newWh, setNewWh] = useState('');
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
+
+  const handleSelectProduct = (id: string) => {
+    setProductId(id);
+    const p = inventory.find(x => x.id === id);
+    if (p) {
+      setF(prev => ({
+        ...prev,
+        unitPrice: p.purchaseCost > 0 ? String(p.purchaseCost) : '',
+        exchangeRate: '1',
+      }));
+    }
+  };
 
   const product = inventory.find(p => p.id === productId);
   const boxes = Number(f.boxes) || 0;
@@ -323,10 +338,18 @@ function StockInForm({ inventory, warehouses, onDone, onError, onWarehouseAdded 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
           <label className={labelCls}>Product *</label>
-          <select required value={productId} onChange={e => setProductId(e.target.value)} className={inputCls}>
+          <select required value={productId} onChange={e => handleSelectProduct(e.target.value)} className={inputCls}>
             <option value="">Select tile…</option>
             {inventory.map(p => <option key={p.id} value={p.id}>{p.name} ({p.tileType})</option>)}
           </select>
+          {product && (
+            <div className="mt-2 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800 flex flex-wrap gap-x-3 gap-y-1">
+              <span>Catalog Cost: <b>{product.purchaseCost > 0 ? money(product.purchaseCost) : 'Not set'}</b></span>
+              <span>Selling: <b>{money(product.boxPrice)}</b></span>
+              {product.pricingMode === 'PER_BOX' && <span><b>{product.tilesPerBox}</b> tiles/box</span>}
+              {product.originCountry && <span>Origin: <b>{product.originCountry}</b></span>}
+            </div>
+          )}
         </div>
         <div>
           <label className={labelCls}>Godown / Warehouse</label>

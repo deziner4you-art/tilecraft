@@ -9,3 +9,4 @@ coverage/
 server/*.db
 server/*.db-*
 server/uploads/
+deploy.log

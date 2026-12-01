@@ -4,6 +4,7 @@ import { Expense, LedgerEntry, Party, PartyType, PaymentMethod, PnLReport } from
 import { authHeaders } from '../utils/authFetch';
 
 import { API_URL } from '../utils/api';
+import { uiConfirm } from '../utils/ui';
 const inputCls = 'w-full px-3 py-2 rounded-xl border-2 border-slate-200 bg-white focus:border-teal-500 outline-none font-medium text-sm shadow-sm';
 const labelCls = 'block text-[11px] font-bold text-slate-500 mb-1';
 const money = (n: number) => `PKR ${Math.round(n).toLocaleString()}`;
@@ -229,7 +230,7 @@ function PartiesView({ type, parties, onChanged, flash }: {
   };
 
   const deleteEntry = async (entryId: string, partyId: string) => {
-    if (!confirm('Delete this ledger entry?')) return;
+    if (!(await uiConfirm({ title: 'Delete Ledger Entry', message: 'Are you sure you want to delete this ledger entry?', confirmText: 'Delete' }))) return;
     try {
       await call('DELETE', `/ledger/${entryId}`);
       await loadLedger(partyId);
@@ -238,7 +239,7 @@ function PartiesView({ type, parties, onChanged, flash }: {
   };
 
   const deleteParty = async (id: string) => {
-    if (!confirm(`Delete this ${isCust ? 'customer' : 'supplier'} and all their ledger history?`)) return;
+    if (!(await uiConfirm({ title: `Delete ${isCust ? 'Customer' : 'Supplier'}`, message: `Delete this ${isCust ? 'customer' : 'supplier'} and all their ledger history?`, confirmText: 'Delete' }))) return;
     try {
       await call('DELETE', `/parties/${id}`);
       if (expanded === id) setExpanded(null);
@@ -392,7 +393,7 @@ function ExpensesView({ expenses, onChanged, flash }: {
   };
 
   const remove = async (id: string) => {
-    if (!confirm('Delete this expense?')) return;
+    if (!(await uiConfirm({ title: 'Delete Expense', message: 'Are you sure you want to delete this expense record?', confirmText: 'Delete' }))) return;
     try { await call('DELETE', `/expenses/${id}`); onChanged(); } catch (err: any) { flash(false, err.message); }
   };
 

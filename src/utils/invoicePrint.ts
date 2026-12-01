@@ -1,5 +1,6 @@
 import { Invoice, ShopSettings } from '../tileModuleTypes';
 import { PRICING_UNIT_LABEL } from './estimate';
+import { printHtmlInFrame } from './ui';
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const money = (n: number) => `PKR ${Math.round(n).toLocaleString()}`;
@@ -26,9 +27,7 @@ export function printInvoice(inv: Invoice, shop: ShopSettings) {
     `<tr><td>${esc(METHOD_LABEL[p.method] || p.method)} <span class="sub">${new Date(p.createdAt).toLocaleDateString()}</span></td><td class="r">${money(p.amount)}</td></tr>`
   ).join('');
 
-  const w = window.open('', '_blank');
-  if (!w) { alert('Please allow pop-ups to print the invoice.'); return; }
-  w.document.write(`<!doctype html><html><head><title>${invoiceNumber(inv.invoiceNo)}</title><style>
+  printHtmlInFrame(`<!doctype html><html><head><title>${invoiceNumber(inv.invoiceNo)}</title><style>
     body{font-family:Arial,sans-serif;max-width:720px;margin:24px auto;color:#111;padding:0 12px}
     h1{margin:0;font-size:24px} .muted{color:#666;font-size:12px}
     .head{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #111;padding-bottom:12px;margin-bottom:12px}
@@ -56,7 +55,5 @@ export function printInvoice(inv: Invoice, shop: ShopSettings) {
     ${pays ? `<div style="margin-top:14px"><b>Payments</b><table>${pays}</table></div>` : ''}
     ${inv.note ? `<p class="muted">Note: ${esc(inv.note)}</p>` : ''}
     <div class="foot">Thank you for your business! Tiles once cut or opened cannot be returned. Please check shade/batch before leaving.</div>
-    <script>window.onload=function(){setTimeout(function(){window.print()},300)}</script>
   </body></html>`);
-  w.document.close();
 }

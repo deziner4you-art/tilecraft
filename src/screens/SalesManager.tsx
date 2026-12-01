@@ -6,6 +6,7 @@ import { printInvoice, invoiceNumber } from '../utils/invoicePrint';
 import { authHeaders } from '../utils/authFetch';
 
 import { API_URL } from '../utils/api';
+import { uiPrompt } from '../utils/ui';
 const inputCls = 'px-3 py-2 rounded-xl border-2 border-slate-200 bg-white focus:border-amber-500 outline-none font-medium text-sm shadow-sm';
 const money = (n: number) => `PKR ${Math.round(n).toLocaleString()}`;
 
@@ -94,7 +95,13 @@ export default function SalesManager() {
   };
 
   const voidInvoice = async (inv: Invoice) => {
-    const reason = prompt(`Void ${invoiceNumber(inv.invoiceNo)}? Stock will be returned. Enter a reason:`);
+    const reason = await uiPrompt({
+      title: `Void ${invoiceNumber(inv.invoiceNo)}`,
+      message: 'All sold stock will be returned to its batch and any active custom job orders will be cancelled. Enter a reason:',
+      placeholder: 'e.g. Customer changed design',
+      confirmText: 'Void Invoice',
+      danger: true,
+    });
     if (reason === null) return;
     try {
       setDetail(await call<Invoice>('POST', `/invoices/${inv.id}/void`, { reason }));

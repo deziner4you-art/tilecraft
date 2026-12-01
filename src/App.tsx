@@ -4,6 +4,7 @@ import TileLayout from './components/TileLayout';
 import ProductListing from './screens/ProductListing';
 import CartCalculation from './screens/CartCalculation';
 import AddProductAdmin from './screens/AddProductAdmin';
+import PortalUI from './components/PortalUI';
 
 export default function App() {
   // QR deep link: /?product=<id> opens the calculator for that tile directly
@@ -18,6 +19,7 @@ export default function App() {
 
   return (
     <TileProvider>
+      <PortalUI />
       <TileLayout activeTab={activeTab} setActiveTab={setActiveTab}>
         {activeTab === 'shop' && (
           <ProductListing onCalculate={handleCalculate} />

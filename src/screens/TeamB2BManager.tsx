@@ -4,6 +4,7 @@ import { B2BOrder, StaffUser, UserRole } from '../tileModuleTypes';
 import { authHeaders, getAuthUser } from '../utils/authFetch';
 
 import { API_URL } from '../utils/api';
+import { uiConfirm } from '../utils/ui';
 const inputCls = 'w-full px-3 py-2 rounded-xl border-2 border-slate-200 bg-white focus:border-purple-500 outline-none font-medium text-sm shadow-sm';
 const labelCls = 'block text-[11px] font-bold text-slate-500 mb-1';
 const money = (n: number) => `PKR ${Math.round(n).toLocaleString()}`;
@@ -81,7 +82,7 @@ export default function TeamB2BManager() {
   };
 
   const removeUser = async (id: string) => {
-    if (!confirm('Delete this user account?')) return;
+    if (!(await uiConfirm({ title: 'Delete User Account', message: 'Are you sure you want to permanently delete this user account?', confirmText: 'Delete' }))) return;
     try {
       const r = await fetch(`${API_URL}/users/${id}`, { method: 'DELETE', headers: authHeaders() });
       const d = await r.json();

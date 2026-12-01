@@ -1,5 +1,6 @@
 import { CartItem, ShopSettings } from '../tileModuleTypes';
 import { PRICING_UNIT_LABEL } from './estimate';
+import { printHtmlInFrame } from './ui';
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const money = (n: number) => `PKR ${Math.round(n).toLocaleString()}`;
@@ -30,9 +31,7 @@ export function printCustomerQuote(
     </tr>`;
   }).join('');
 
-  const w = window.open('', '_blank');
-  if (!w) { alert('Please allow pop-ups to print/download your PDF quote.'); return; }
-  w.document.write(`<!doctype html><html><head><title>Tile Estimate — ${esc(shop.shopName)}</title><style>
+  printHtmlInFrame(`<!doctype html><html><head><title>Tile Estimate — ${esc(shop.shopName)}</title><style>
     body{font-family:Arial,sans-serif;max-width:740px;margin:24px auto;color:#111;padding:0 14px}
     h1{margin:0;font-size:24px;color:#4c1d95} .muted{color:#666;font-size:12px}
     .head{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #4c1d95;padding-bottom:12px;margin-bottom:14px}
@@ -60,7 +59,5 @@ export function printCustomerQuote(
     </table>
     <div class="grand">Estimated Total: ${money(total)}</div>
     <div class="foot">This is an estimate valid for 7 days. Final shade/batch availability and delivery charges will be confirmed at the showroom.</div>
-    <script>window.onload=function(){setTimeout(function(){window.print()},300)}</script>
   </body></html>`);
-  w.document.close();
 }
