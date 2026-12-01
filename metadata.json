@@ -1,0 +1,6 @@
+{
+  "name": "Tile Alliance",
+  "description": "Professional tile estimator and material calculator for flooring and wall tile projects.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
