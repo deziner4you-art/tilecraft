@@ -1,12 +1,14 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useTileContext } from '../context/TileContext';
 import { Deduction, MeasurementUnit } from '../tileModuleTypes';
-import { Trash2, Save, Plus, ShoppingCart, MessageCircle, Send } from 'lucide-react';
+import { Trash2, Save, Plus, ShoppingCart, MessageCircle, Send, Printer } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { convertToMM, formatUnit, generateId } from '../utils/conversions';
 import { calculateEstimate, buildWhatsAppLink, PRICING_UNIT_LABEL, STOCK_BADGE, TILE_TYPE_LABEL } from '../utils/estimate';
+import { printCustomerQuote } from '../utils/quotePrint';
+import { resolveMediaUrl } from '../utils/media';
 
-import { API_URL } from '../utils/api';
+import { withStoreQuery } from '../utils/api';
 
 export default function CartCalculation({ 
   selectedProductId, 
@@ -120,7 +122,7 @@ export default function CartCalculation({
       return;
     }
     try {
-      const res = await fetch(`${API_URL}/quotes`, {
+      const res = await fetch(withStoreQuery('/quotes'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ customerName: custName, customerPhone: custPhone, items: quoteLines, total: cartTotal }),
@@ -171,7 +173,7 @@ export default function CartCalculation({
 
               <div className="mb-6 relative z-10 flex gap-4 items-center">
                 {activeProduct.imageUrl && (
-                  <img src={activeProduct.imageUrl} alt={activeProduct.name} className="w-16 h-16 rounded-2xl object-cover shadow-sm border border-white" />
+                  <img src={resolveMediaUrl(activeProduct.imageUrl)} alt={activeProduct.name} className="w-16 h-16 rounded-2xl object-cover shadow-sm border border-white" />
                 )}
                 <div>
                   <h2 className="text-xl font-bold text-slate-800">{activeProduct.name}</h2>
@@ -345,7 +347,7 @@ export default function CartCalculation({
                     <p className="text-sm font-bold text-slate-700">Send this estimate to the shop</p>
                     <input value={custName} onChange={e => setCustName(e.target.value)} placeholder="Your name" className="w-full px-4 py-2.5 rounded-xl border-2 border-white/80 bg-white/60 focus:bg-white focus:border-pink-400 outline-none text-sm font-medium" />
                     <input value={custPhone} onChange={e => setCustPhone(e.target.value)} placeholder="Phone number" inputMode="tel" className="w-full px-4 py-2.5 rounded-xl border-2 border-white/80 bg-white/60 focus:bg-white focus:border-pink-400 outline-none text-sm font-medium" />
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                       <button onClick={handleSubmitQuote} className="flex-1 py-3 bg-gradient-to-r from-pink-600 to-rose-600 text-white rounded-xl font-bold text-sm flex items-center justify-center gap-2 active:scale-95">
                         <Send size={16} /> Request Quote
                       </button>
@@ -354,6 +356,9 @@ export default function CartCalculation({
                           <MessageCircle size={16} /> WhatsApp
                         </a>
                       )}
+                      <button type="button" onClick={() => printCustomerQuote(cart, settings, { name: custName, phone: custPhone })} className="w-full py-2.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl font-bold text-sm flex items-center justify-center gap-2 active:scale-95">
+                        <Printer size={16} /> Print / Save PDF Quote
+                      </button>
                     </div>
                     {quoteMsg && (
                       <p className={`text-xs font-bold text-center ${quoteMsg.ok ? 'text-emerald-600' : 'text-rose-600'}`}>{quoteMsg.text}</p>

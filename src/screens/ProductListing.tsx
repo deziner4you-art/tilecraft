@@ -5,6 +5,7 @@ import { motion } from 'motion/react';
 import { formatUnit } from '../utils/conversions';
 import { MeasurementUnit } from '../tileModuleTypes';
 import { PRICING_UNIT_LABEL, STOCK_BADGE, TILE_TYPE_LABEL } from '../utils/estimate';
+import { resolveMediaUrl } from '../utils/media';
 
 export default function ProductListing({ onCalculate }: { onCalculate: (productId: string) => void }) {
   const { products, preferredUnit, setPreferredUnit } = useTileContext();
@@ -83,7 +84,7 @@ export default function ProductListing({ onCalculate }: { onCalculate: (productI
               
               {product.imageUrl ? (
                 <div className="mb-5 rounded-2xl overflow-hidden h-48 w-full border-2 border-white/80 shadow-md relative z-10">
-                  <img src={product.imageUrl} alt={product.name} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700" />
+                  <img src={resolveMediaUrl(product.imageUrl)} alt={product.name} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700" />
                 </div>
               ) : (
                 <div className="mb-5 rounded-2xl h-48 w-full bg-gradient-to-tr from-slate-100 to-slate-200 flex items-center justify-center border-2 border-white/80 shadow-inner relative z-10">

@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useTileContext } from '../context/TileContext';
-import { PlusCircle, Image as ImageIcon, Trash2, Edit2, Check, X, QrCode, LogOut, ShieldCheck } from 'lucide-react';
+import { PlusCircle, Image as ImageIcon, Trash2, Edit2, Check, X, QrCode, LogOut, ShieldCheck, Lock, ExternalLink } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { MeasurementUnit, TileType, PricingMode, Product, AuthUser } from '../tileModuleTypes';
+import { MeasurementUnit, TileType, PricingMode, Product, AuthUser, PlanTier } from '../tileModuleTypes';
 import { convertToMM, convertFromMM, formatUnit } from '../utils/conversions';
 import AdminCounterCalc from './AdminCounterCalc';
 import InventoryManager from './InventoryManager';
@@ -12,8 +12,10 @@ import SalesManager from './SalesManager';
 import FinanceManager from './FinanceManager';
 import TeamB2BManager from './TeamB2BManager';
 import B2BDealerPortal from './B2BDealerPortal';
+import SuperAdminPanel from './SuperAdminPanel';
 import { printProductQrLabels } from '../utils/qrPrint';
 import { authHeaders, clearAuthSession, getAuthUser, getToken, setAuthSession } from '../utils/authFetch';
+import { resolveMediaUrl, uploadImageFile } from '../utils/media';
 
 import { API_URL } from '../utils/api';
 
@@ -29,6 +31,8 @@ export default function AddProductAdmin() {
   const [passwordInput, setPasswordInput] = useState('');
   const [authError, setAuthError] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [regForm, setRegForm] = useState({ shopName: '', ownerName: '', phone: '', username: '', password: '', planTier: 'PRO' as PlanTier });
 
   // Verify saved session on mount
   useEffect(() => {
@@ -102,25 +106,19 @@ export default function AddProductAdmin() {
   
   const [successMsg, setSuccessMsg] = useState('');
 
-  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setImageUrl(reader.result as string);
-      };
-      reader.readAsDataURL(file);
+      const url = await uploadImageFile(file);
+      setImageUrl(url);
     }
   };
 
-  const handleBannerImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleBannerImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setBannerImage(reader.result as string);
-      };
-      reader.readAsDataURL(file);
+      const url = await uploadImageFile(file);
+      setBannerImage(url);
     }
   };
 
@@ -272,6 +270,29 @@ export default function AddProductAdmin() {
     }
   };
 
+  const handleRegisterShop = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    setAuthLoading(true);
+    try {
+      const r = await fetch(`${API_URL}/auth/register-shop`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(regForm),
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || 'Registration failed');
+      setAuthSession(d.token, d.user);
+      setAuthUser(d.user);
+      setRegForm({ shopName: '', ownerName: '', phone: '', username: '', password: '', planTier: 'PRO' });
+      setActiveSubTab(d.user.planTier === 'STARTER' ? 'catalog' : 'pos');
+    } catch (err: any) {
+      setAuthError(err.message);
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
   const handleLogout = () => {
     clearAuthSession();
     setAuthUser(null);
@@ -279,37 +300,73 @@ export default function AddProductAdmin() {
   };
 
   const authGate = (
-    <div className="bg-white/60 backdrop-blur-xl rounded-3xl p-8 shadow-xl shadow-fuchsia-100/50 border border-white/60 max-w-sm mx-auto text-center mt-10">
+    <div className="bg-white/60 backdrop-blur-xl rounded-3xl p-7 shadow-xl shadow-fuchsia-100/50 border border-white/60 max-w-md mx-auto text-center mt-8">
       <div className="w-12 h-12 rounded-2xl bg-fuchsia-100 text-fuchsia-600 flex items-center justify-center mx-auto mb-3"><ShieldCheck size={26} /></div>
-      <h2 className="text-xl font-bold text-slate-800 mb-1">Staff &amp; Dealer Login</h2>
-      <p className="text-xs text-slate-500 mb-5">Sign in with your Owner, Cashier, Godown, or B2B Dealer account.</p>
-      <form onSubmit={handleAuth} className="space-y-3 text-left">
-        <input
-          type="text"
-          value={usernameInput}
-          onChange={e => setUsernameInput(e.target.value)}
-          placeholder="Username"
-          required
-          className="w-full px-4 py-3 rounded-2xl border-2 border-white/80 bg-white/60 focus:bg-white focus:border-fuchsia-400 outline-none font-bold text-slate-700"
-        />
-        <input
-          type="password"
-          value={passwordInput}
-          onChange={e => setPasswordInput(e.target.value)}
-          placeholder="Password"
-          required
-          className="w-full px-4 py-3 rounded-2xl border-2 border-white/80 bg-white/60 focus:bg-white focus:border-fuchsia-400 outline-none font-bold text-slate-700"
-        />
-        {authError && <p className="text-xs text-rose-500 font-bold text-center">{authError}</p>}
-        <button type="submit" disabled={authLoading} className="w-full py-3 bg-gradient-to-r from-fuchsia-600 to-pink-600 text-white rounded-xl font-bold shadow-lg hover:shadow-xl transition-all active:scale-95 disabled:opacity-60">
-          {authLoading ? 'Signing in…' : 'Sign In'}
-        </button>
-      </form>
-      <p className="text-[11px] text-slate-400 mt-4 font-semibold">Default Owner: <code>admin</code> / <code>admin123</code></p>
+      <div className="flex bg-white/70 p-1 rounded-2xl border border-white mb-5">
+        <button type="button" onClick={() => { setAuthMode('login'); setAuthError(''); }} className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all ${authMode === 'login' ? 'bg-fuchsia-600 text-white shadow' : 'text-slate-500'}`}>Staff / Dealer Login</button>
+        <button type="button" onClick={() => { setAuthMode('register'); setAuthError(''); }} className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all ${authMode === 'register' ? 'bg-fuchsia-600 text-white shadow' : 'text-slate-500'}`}>Register Tile Shop (Free Trial)</button>
+      </div>
+
+      {authMode === 'login' ? (
+        <>
+          <h2 className="text-lg font-bold text-slate-800 mb-1">Sign In</h2>
+          <p className="text-xs text-slate-500 mb-4">Owner, Cashier, Godown Manager, B2B Dealer, or Super Admin.</p>
+          <form onSubmit={handleAuth} className="space-y-3 text-left">
+            <input type="text" value={usernameInput} onChange={e => setUsernameInput(e.target.value)} placeholder="Username" required className="w-full px-4 py-3 rounded-2xl border-2 border-white/80 bg-white/60 focus:bg-white focus:border-fuchsia-400 outline-none font-bold text-slate-700" />
+            <input type="password" value={passwordInput} onChange={e => setPasswordInput(e.target.value)} placeholder="Password" required className="w-full px-4 py-3 rounded-2xl border-2 border-white/80 bg-white/60 focus:bg-white focus:border-fuchsia-400 outline-none font-bold text-slate-700" />
+            {authError && <p className="text-xs text-rose-500 font-bold text-center">{authError}</p>}
+            <button type="submit" disabled={authLoading} className="w-full py-3 bg-gradient-to-r from-fuchsia-600 to-pink-600 text-white rounded-xl font-bold shadow-lg hover:shadow-xl transition-all active:scale-95 disabled:opacity-60">
+              {authLoading ? 'Signing in…' : 'Sign In'}
+            </button>
+          </form>
+          <p className="text-[11px] text-slate-400 mt-4 font-semibold">
+            Demo Owner: <code>admin</code> / <code>admin123</code> · Super Admin: <code>superadmin</code> / <code>super123</code>
+          </p>
+        </>
+      ) : (
+        <>
+          <h2 className="text-lg font-bold text-slate-800 mb-1">Start 14-Day Free Trial</h2>
+          <p className="text-xs text-slate-500 mb-4">Get your own isolated digital showroom, QR calculator &amp; POS.</p>
+          <form onSubmit={handleRegisterShop} className="space-y-2.5 text-left">
+            <input required value={regForm.shopName} onChange={e => setRegForm({ ...regForm, shopName: e.target.value })} placeholder="Shop Name (e.g. Al-Noor Tiles)" className="w-full px-4 py-2.5 rounded-xl border-2 border-white/80 bg-white/70 focus:bg-white focus:border-fuchsia-400 outline-none text-sm font-bold text-slate-700" />
+            <div className="grid grid-cols-2 gap-2">
+              <input value={regForm.ownerName} onChange={e => setRegForm({ ...regForm, ownerName: e.target.value })} placeholder="Your Name" className="w-full px-3 py-2.5 rounded-xl border-2 border-white/80 bg-white/70 focus:bg-white focus:border-fuchsia-400 outline-none text-sm font-bold text-slate-700" />
+              <input value={regForm.phone} onChange={e => setRegForm({ ...regForm, phone: e.target.value })} placeholder="WhatsApp (92300...)" className="w-full px-3 py-2.5 rounded-xl border-2 border-white/80 bg-white/70 focus:bg-white focus:border-fuchsia-400 outline-none text-sm font-bold text-slate-700" />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <input required value={regForm.username} onChange={e => setRegForm({ ...regForm, username: e.target.value })} placeholder="Login Username *" className="w-full px-3 py-2.5 rounded-xl border-2 border-white/80 bg-white/70 focus:bg-white focus:border-fuchsia-400 outline-none text-sm font-bold text-slate-700" />
+              <input required type="password" value={regForm.password} onChange={e => setRegForm({ ...regForm, password: e.target.value })} placeholder="Password *" className="w-full px-3 py-2.5 rounded-xl border-2 border-white/80 bg-white/70 focus:bg-white focus:border-fuchsia-400 outline-none text-sm font-bold text-slate-700" />
+            </div>
+            <select value={regForm.planTier} onChange={e => setRegForm({ ...regForm, planTier: e.target.value as PlanTier })} className="w-full px-3 py-2.5 rounded-xl border-2 border-white/80 bg-white/70 text-sm font-bold text-slate-700 outline-none">
+              <option value="STARTER">Starter — Digital Showroom &amp; QR Calculator</option>
+              <option value="PRO">Pro — + POS, 3-Type Inventory &amp; Ledgers (Recommended)</option>
+              <option value="ENTERPRISE">Enterprise — + Multi-Godown, Staff &amp; B2B Portal</option>
+            </select>
+            {authError && <p className="text-xs text-rose-500 font-bold text-center">{authError}</p>}
+            <button type="submit" disabled={authLoading} className="w-full py-3 bg-gradient-to-r from-emerald-500 to-teal-600 text-white rounded-xl font-bold shadow-lg active:scale-95 disabled:opacity-60">
+              {authLoading ? 'Creating your shop…' : 'Create My Tile Shop'}
+            </button>
+          </form>
+        </>
+      )}
     </div>
   );
 
   const role = authUser?.role;
+  const plan: PlanTier = authUser?.planTier || 'ENTERPRISE';
+  const hasPlan = (required: PlanTier) => {
+    if (role === 'SUPER_ADMIN') return true;
+    const rank: Record<PlanTier, number> = { STARTER: 1, PRO: 2, ENTERPRISE: 3 };
+    return rank[plan] >= rank[required];
+  };
+  const upgradeNotice = (required: PlanTier, feature: string) => (
+    <div className="bg-white/70 backdrop-blur-xl rounded-3xl p-8 border border-white/60 shadow-lg max-w-md mx-auto text-center space-y-3 mt-6">
+      <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center mx-auto"><Lock size={24} /></div>
+      <h3 className="text-lg font-extrabold text-slate-800">{feature} — {required} Plan</h3>
+      <p className="text-sm text-slate-600 font-medium">Your shop is currently on the <b>{plan}</b> plan. Upgrade to <b>{required}</b> to unlock {feature.toLowerCase()}.</p>
+    </div>
+  );
+
   const canSee = (tab: AdminTab) => {
     if (tab === 'counter') return true;
     if (!role) return false;
@@ -326,10 +383,20 @@ export default function AddProductAdmin() {
       <div className="flex flex-col gap-4 bg-white/40 p-4 rounded-3xl backdrop-blur-md shadow-sm border border-white/50">
         <div className="flex flex-wrap items-center justify-between gap-2 px-2">
           <h1 className="text-2xl font-extrabold bg-gradient-to-br from-fuchsia-600 to-pink-600 bg-clip-text text-transparent">
-            {role === 'B2B_DEALER' ? 'Dealer Portal' : 'Admin & ERP Dashboard'}
+            {role === 'SUPER_ADMIN' ? 'SaaS Super Admin' : role === 'B2B_DEALER' ? 'Dealer Portal' : (authUser?.storeName || 'Admin & ERP Dashboard')}
           </h1>
           {authUser && (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {role !== 'SUPER_ADMIN' && authUser.storeSlug && (
+                <a href={`${window.location.origin}/?store=${encodeURIComponent(authUser.storeSlug)}`} target="_blank" rel="noreferrer" className="text-xs font-bold px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1 hover:bg-emerald-100">
+                  <ExternalLink size={12} /> My Storefront
+                </a>
+              )}
+              {role !== 'SUPER_ADMIN' && (
+                <span className="text-xs font-extrabold px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-700">
+                  {plan}{authUser.storeExpiresAt ? ` · exp ${new Date(authUser.storeExpiresAt).toLocaleDateString()}` : ''}
+                </span>
+              )}
               <span className="text-xs font-bold px-3 py-1.5 rounded-full bg-white/80 text-slate-700 border border-white shadow-sm">
                 {authUser.name} · <span className="text-fuchsia-600">{authUser.role.replace('_', ' ')}</span>
               </span>
@@ -339,7 +406,7 @@ export default function AddProductAdmin() {
             </div>
           )}
         </div>
-        {role !== 'B2B_DEALER' && (
+        {role !== 'B2B_DEALER' && role !== 'SUPER_ADMIN' && (
           <div className="flex flex-wrap gap-1 bg-white/60 p-1 rounded-2xl shadow-inner border border-white">
             {canSee('pos') && (
               <button onClick={() => setActiveSubTab('pos')} className={`flex-1 min-w-[90px] py-2.5 px-2 rounded-xl font-bold text-sm transition-all ${activeSubTab === 'pos' ? 'bg-white text-violet-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>POS Checkout</button>
@@ -367,7 +434,9 @@ export default function AddProductAdmin() {
         )}
       </div>
 
-      {role === 'B2B_DEALER' ? (
+      {role === 'SUPER_ADMIN' ? (
+        <SuperAdminPanel />
+      ) : role === 'B2B_DEALER' ? (
         <B2BDealerPortal />
       ) : (
       <AnimatePresence mode="wait">
@@ -521,7 +590,7 @@ export default function AddProductAdmin() {
                     </label>
                     {imageUrl && (
                       <div className="h-16 w-16 rounded-xl overflow-hidden shadow-md border-2 border-white relative group">
-                        <img src={imageUrl} alt="Preview" className="h-full w-full object-cover" />
+                        <img src={resolveMediaUrl(imageUrl)} alt="Preview" className="h-full w-full object-cover" />
                         <button type="button" onClick={() => setImageUrl('')} className="absolute inset-0 bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
                            <X className="text-white" size={16} />
                         </button>
@@ -558,7 +627,7 @@ export default function AddProductAdmin() {
                     <div className="flex justify-between items-center">
                       <div className="flex items-center gap-3">
                         {p.imageUrl ? (
-                           <img src={p.imageUrl} alt={p.name} className="h-12 w-12 object-cover rounded-xl border border-white shadow-sm" />
+                           <img src={resolveMediaUrl(p.imageUrl)} alt={p.name} className="h-12 w-12 object-cover rounded-xl border border-white shadow-sm" />
                         ) : (
                            <div className="h-12 w-12 bg-slate-200 rounded-xl flex items-center justify-center text-slate-400 text-[10px] font-bold">NO IMG</div>
                         )}
@@ -569,7 +638,7 @@ export default function AddProductAdmin() {
                       </div>
                       
                       <div className="flex gap-2">
-                        <button onClick={() => printProductQrLabels([p], settings.shopName, settings.publicUrl)} className="p-2 bg-slate-100 text-slate-600 hover:bg-slate-200 rounded-xl transition-colors" title="Print QR label">
+                        <button onClick={() => printProductQrLabels([p], settings.shopName, settings.publicUrl, authUser?.storeSlug || settings.storeSlug)} className="p-2 bg-slate-100 text-slate-600 hover:bg-slate-200 rounded-xl transition-colors" title="Print QR label">
                           <QrCode size={18} />
                         </button>
                         <button onClick={() => startEditing(p.id)} className="p-2 bg-blue-50 text-blue-600 hover:bg-blue-100 hover:text-blue-700 rounded-xl transition-colors">
@@ -608,7 +677,7 @@ export default function AddProductAdmin() {
                     <div className="flex items-center gap-4">
                       {bannerImage ? (
                         <div className="relative">
-                          <img src={bannerImage} alt="Preview" className="h-20 w-40 object-cover rounded-xl border-2 border-fuchsia-200" />
+                          <img src={resolveMediaUrl(bannerImage)} alt="Preview" className="h-20 w-40 object-cover rounded-xl border-2 border-fuchsia-200" />
                           <button type="button" onClick={() => setBannerImage('')} className="absolute -top-2 -right-2 bg-rose-500 text-white rounded-full p-1 shadow-md hover:bg-rose-600"><X size={14}/></button>
                         </div>
                       ) : (
@@ -643,7 +712,7 @@ export default function AddProductAdmin() {
                   <h3 className="font-bold text-slate-700 px-2">Active Banners ({banners.length})</h3>
                   {banners.map((b, i) => (
                     <div key={b.id} className="bg-white/60 p-3 rounded-2xl border border-white/80 shadow-sm flex flex-col sm:flex-row gap-4 items-center backdrop-blur-md">
-                      <img src={b.image} alt={b.title} className="w-full sm:w-32 h-20 object-cover rounded-xl shadow-sm border border-white shrink-0" />
+                      <img src={resolveMediaUrl(b.image)} alt={b.title} className="w-full sm:w-32 h-20 object-cover rounded-xl shadow-sm border border-white shrink-0" />
                       <div className="flex-1 w-full text-center sm:text-left">
                         <p className="font-bold text-slate-800">{b.title}</p>
                         <p className="text-sm text-slate-500">{b.subtitle}</p>
@@ -674,7 +743,7 @@ export default function AddProductAdmin() {
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -20 }}
           >
-            {isAuthenticated ? <InventoryManager /> : authGate}
+            {!isAuthenticated ? authGate : hasPlan('PRO') ? <InventoryManager /> : upgradeNotice('PRO', 'Inventory & Stock Management')}
           </motion.div>
         ) : activeSubTab === 'pos' ? (
           <motion.div
@@ -683,7 +752,7 @@ export default function AddProductAdmin() {
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -20 }}
           >
-            {isAuthenticated ? <POSTerminal /> : authGate}
+            {!isAuthenticated ? authGate : hasPlan('PRO') ? <POSTerminal /> : upgradeNotice('PRO', 'POS Checkout & Invoicing')}
           </motion.div>
         ) : activeSubTab === 'sales' ? (
           <motion.div
@@ -692,7 +761,7 @@ export default function AddProductAdmin() {
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -20 }}
           >
-            {isAuthenticated ? <SalesManager /> : authGate}
+            {!isAuthenticated ? authGate : hasPlan('PRO') ? <SalesManager /> : upgradeNotice('PRO', 'Sales History & Job Orders')}
           </motion.div>
         ) : activeSubTab === 'finance' ? (
           <motion.div
@@ -701,7 +770,7 @@ export default function AddProductAdmin() {
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -20 }}
           >
-            {isAuthenticated ? <FinanceManager /> : authGate}
+            {!isAuthenticated ? authGate : hasPlan('PRO') ? <FinanceManager /> : upgradeNotice('PRO', 'Accounts, Udhaar Ledgers & P&L')}
           </motion.div>
         ) : activeSubTab === 'quotes' ? (
           <motion.div
@@ -719,7 +788,7 @@ export default function AddProductAdmin() {
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -20 }}
           >
-            {isAuthenticated ? <TeamB2BManager /> : authGate}
+            {!isAuthenticated ? authGate : hasPlan('ENTERPRISE') ? <TeamB2BManager /> : upgradeNotice('ENTERPRISE', 'Staff Roles & B2B Dealer Portal')}
           </motion.div>
         ) : (
           <motion.div 

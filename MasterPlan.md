@@ -175,5 +175,12 @@ To scale from single-shop SQLite to multi-tenant PostgreSQL, every table include
 - ✅ **Multi-Store Schema Foundation:** Added `stores` and `users` (`storeId`) tables for SaaS multi-tenancy readiness.
 - ✅ **Team & B2B Orders Admin Tab (`src/screens/TeamB2BManager.tsx`):** Owner can create/disable/delete staff & B2B dealer accounts and approve/dispatch bulk dealer orders.
 - ✅ **B2B Dealer Portal (`src/screens/B2BDealerPortal.tsx`):** Sub-dealers log in to view live godown stock, wholesale rates (with `purchaseCost` hidden), submit bulk orders, and track order statuses (`Pending → Approved → Dispatched`).
-- 🔜 **Cloud Scale Production Ops (When Deploying to Multi-Shop Cloud):** Migrate SQLite → PostgreSQL with per-request `storeId` scoping, move Base64 images → Cloudflare R2 / S3, and enable HTTPS custom domains.
+- ✅ **Full Multi-Tenant SaaS Isolation & Super Admin Panel (`server/auth.js`, `src/screens/SuperAdminPanel.tsx`):**
+  - Added `storeId` isolation across all 14 tenant tables (`products`, `banners`, `warehouses`, `product_batches`, `stock_movements`, `quotes`, `invoices`, `invoice_items`, `invoice_payments`, `custom_job_orders`, `parties`, `ledger_entries`, `expenses`, `b2b_orders`) plus per-store `store_settings`.
+  - Added `SUPER_ADMIN` role (`superadmin` / `super123`) with SaaS Control Panel to onboard tile shops, switch plans (`STARTER` / `PRO` / `ENTERPRISE`), suspend/activate stores, extend subscriptions (+30d / +1yr), and monitor platform GMV.
+  - Added **Plan-Based Feature Gating** (backend + UI) and **Self-Service 14-Day Free Trial Shop Signup** (`/api/auth/register-shop`), plus isolated public storefronts (`/?store=<slug>`) and store-aware QR codes.
+- ✅ **Step 3 Polish (Image Uploads & Customer PDF Quote):**
+  - Added `/api/upload` (tenant-scoped disk storage under `/uploads/<storeId>/`) + `src/utils/media.ts` so product & banner photos no longer bloat SQLite with Base64 blobs.
+  - Added **Print / Save PDF Quote** (`src/utils/quotePrint.ts`) on the customer calculator/cart alongside WhatsApp & Request Quote.
+- 🔜 **Optional Future Scale (Step 4):** PostgreSQL migration & S3/R2 object storage when scaling beyond dozens of concurrent shops.
 

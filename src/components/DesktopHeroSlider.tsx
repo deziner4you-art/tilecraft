@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useTileContext } from './../context/TileContext';
+import { resolveMediaUrl } from '../utils/media';
 
 export default function DesktopHeroSlider() {
   const { banners } = useTileContext();
@@ -33,7 +34,7 @@ export default function DesktopHeroSlider() {
         >
           <div className="absolute inset-0 bg-black/40 z-10" />
           <img 
-            src={banners[currentSlide].image} 
+            src={resolveMediaUrl(banners[currentSlide].image)} 
             alt={banners[currentSlide].title}
             className="w-full h-full object-cover"
           />

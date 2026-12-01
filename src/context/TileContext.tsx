@@ -3,7 +3,7 @@ import { Product, CartItem, MeasurementUnit, Banner, ShopSettings } from '../til
 import { generateId } from '../utils/conversions';
 import { authHeaders } from '../utils/authFetch';
 
-import { API_URL } from '../utils/api';
+import { API_URL, withStoreQuery } from '../utils/api';
 
 interface TileContextType {
   products: Product[];
@@ -36,7 +36,7 @@ export const TileProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const refreshProducts = async () => {
     try {
-      const r = await fetch(`${API_URL}/public/products`);
+      const r = await fetch(withStoreQuery('/public/products'));
       if (r.ok) setProducts(await r.json());
     } catch (e) { console.error(e); }
   };
@@ -67,54 +67,43 @@ export const TileProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // Load from Backend API
     const loadBackendData = async () => {
       try {
-        const prodRes = await fetch(`${API_URL}/public/products`);
+        const prodRes = await fetch(withStoreQuery('/public/products'));
         if (prodRes.ok) {
           setProducts(await prodRes.json());
         }
 
-        const setRes = await fetch(`${API_URL}/settings`);
+        const setRes = await fetch(withStoreQuery('/settings'));
         if (setRes.ok) {
           setSettings(await setRes.json());
         }
         
-        const banRes = await fetch(`${API_URL}/banners`);
+        const banRes = await fetch(withStoreQuery('/banners'));
         if (banRes.ok) {
           const fetchedBanners = await banRes.json();
           if (fetchedBanners.length > 0) {
             setBanners(fetchedBanners);
           } else {
-            // Default banners if DB is empty
-            const defaultBanners: Banner[] = [
+            // Default visual banners (in-memory only until owner uploads custom ones)
+            setBanners([
               {
-                id: generateId(),
+                id: 'default-1',
                 title: "Premium Marble Collection",
                 subtitle: "Elevate your space with our new arrivals.",
                 bgColor: "from-blue-600 to-indigo-600",
                 image: "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?ixlib=rb-4.0.3&auto=format&fit=crop&w=1200&q=80"
               },
               {
-                id: generateId(),
+                id: 'default-2',
                 title: "Modern Kitchen Tiles",
                 subtitle: "Durable, stylish, and easy to clean.",
                 bgColor: "from-emerald-600 to-teal-600",
                 image: "https://images.unsplash.com/photo-1556909114-f6e7ad7d3136?ixlib=rb-4.0.3&auto=format&fit=crop&w=1200&q=80"
               }
-            ];
-            
-            // Auto-save defaults to backend
-            defaultBanners.forEach(async (b) => {
-              await fetch(`${API_URL}/banners`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(b)
-              });
-            });
-            setBanners(defaultBanners);
+            ]);
           }
         }
       } catch (e) {
         console.error('Failed to load from backend API', e);
-        alert('Could not connect to backend server. Make sure node server is running.');
       }
     };
 

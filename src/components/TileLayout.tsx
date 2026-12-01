@@ -11,7 +11,7 @@ interface LayoutProps {
 }
 
 export default function TileLayout({ children, activeTab, setActiveTab }: LayoutProps) {
-  const { cart } = useTileContext();
+  const { cart, settings } = useTileContext();
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-indigo-100 via-purple-100 to-pink-100 text-slate-900 font-sans selection:bg-pink-300 relative overflow-hidden">
@@ -23,7 +23,7 @@ export default function TileLayout({ children, activeTab, setActiveTab }: Layout
       {/* Header (Top Navigation) */}
       <header className="fixed top-0 left-0 right-0 h-16 bg-white/60 backdrop-blur-xl border-b border-white/50 z-50 flex items-center justify-between px-4 sm:px-8 shadow-sm">
         <h1 className="text-2xl font-extrabold bg-gradient-to-r from-violet-600 via-fuchsia-600 to-pink-600 bg-clip-text text-transparent drop-shadow-sm">
-          TileCraft Pro
+          {settings.shopName || 'TileCraft Pro'}
         </h1>
         
         {/* Desktop Navigation */}

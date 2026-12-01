@@ -5,6 +5,7 @@ import { Plus, Trash2, Calculator, ChevronDown } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { convertToMM, formatUnit, generateId } from '../utils/conversions';
 import { calculateEstimate, PRICING_UNIT_LABEL } from '../utils/estimate';
+import { resolveMediaUrl } from '../utils/media';
 
 export default function AdminCounterCalc() {
   const { products, preferredUnit, setPreferredUnit, settings } = useTileContext();
@@ -169,7 +170,7 @@ export default function AdminCounterCalc() {
             {/* Big Product Image & Selection */}
             <div className="bg-white/80 p-5 rounded-3xl border border-white/60 shadow-lg relative z-20">
               {activeProduct?.imageUrl ? (
-                  <img src={activeProduct.imageUrl} alt="" className="w-full h-56 object-cover rounded-2xl mb-5 shadow-sm border border-white" />
+                  <img src={resolveMediaUrl(activeProduct.imageUrl)} alt="" className="w-full h-56 object-cover rounded-2xl mb-5 shadow-sm border border-white" />
               ) : (
                   <div className="w-full h-56 rounded-2xl bg-slate-200 border border-white shadow-sm mb-5 flex flex-col items-center justify-center">
                     <span className="text-slate-400 font-bold">No Image Available</span>
@@ -206,7 +207,7 @@ export default function AdminCounterCalc() {
                           className={`w-full text-left p-3 flex items-center gap-4 hover:bg-indigo-50 transition-colors border-b border-slate-100 last:border-0 ${p.id === selectedProductId ? 'bg-indigo-50/50' : ''}`}
                         >
                           {p.imageUrl ? (
-                              <img src={p.imageUrl} alt="" className="w-10 h-10 rounded-xl object-cover shadow-sm border border-white shrink-0" />
+                              <img src={resolveMediaUrl(p.imageUrl)} alt="" className="w-10 h-10 rounded-xl object-cover shadow-sm border border-white shrink-0" />
                           ) : (
                               <div className="w-10 h-10 rounded-xl bg-slate-200 border border-white shadow-sm shrink-0 flex items-center justify-center">
                                 <span className="text-slate-400 text-[8px] font-bold">NO IMG</span>

@@ -3,6 +3,7 @@ import { Store, ShoppingBag, Send, Package } from 'lucide-react';
 import { B2BOrder, B2BProduct } from '../tileModuleTypes';
 import { authHeaders } from '../utils/authFetch';
 import { PRICING_UNIT_LABEL } from '../utils/estimate';
+import { resolveMediaUrl } from '../utils/media';
 
 import { API_URL } from '../utils/api';
 const money = (n: number) => `PKR ${Math.round(n).toLocaleString()}`;
@@ -103,7 +104,7 @@ export default function B2BDealerPortal() {
             <div key={p.id} className="bg-white/70 backdrop-blur-xl rounded-3xl p-4 border border-white/60 shadow-sm flex flex-col gap-3">
               <div className="flex gap-3 items-center">
                 {p.imageUrl ? (
-                  <img src={p.imageUrl} alt={p.name} className="w-16 h-16 rounded-2xl object-cover border border-white shadow-sm shrink-0" />
+                  <img src={resolveMediaUrl(p.imageUrl)} alt={p.name} className="w-16 h-16 rounded-2xl object-cover border border-white shadow-sm shrink-0" />
                 ) : (
                   <div className="w-16 h-16 rounded-2xl bg-slate-200 flex items-center justify-center text-slate-400 shrink-0"><Package size={22} /></div>
                 )}

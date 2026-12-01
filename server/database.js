@@ -202,7 +202,18 @@ export async function getDb() {
           name TEXT NOT NULL,
           slug TEXT UNIQUE,
           planTier TEXT NOT NULL DEFAULT 'PRO',
+          isActive INTEGER NOT NULL DEFAULT 1,
+          expiresAt TEXT,
+          ownerName TEXT,
+          ownerPhone TEXT,
           createdAt TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS store_settings (
+          storeId TEXT NOT NULL,
+          key TEXT NOT NULL,
+          value TEXT,
+          PRIMARY KEY (storeId, key)
         );
 
         CREATE TABLE IF NOT EXISTS users (
@@ -250,12 +261,48 @@ export async function getDb() {
         await db.exec('ALTER TABLE invoices ADD COLUMN partyId TEXT');
       }
 
-      // Default warehouse
-      const wh = await db.get('SELECT COUNT(*) AS c FROM warehouses');
+      // SaaS Step 1 migration: extend stores + add storeId to every tenant table
+      const storeCols = new Set((await db.all('PRAGMA table_info(stores)')).map((c) => c.name));
+      for (const [col, def] of [
+        ['isActive', 'INTEGER NOT NULL DEFAULT 1'],
+        ['expiresAt', 'TEXT'],
+        ['ownerName', 'TEXT'],
+        ['ownerPhone', 'TEXT'],
+      ]) {
+        if (!storeCols.has(col)) await db.exec(`ALTER TABLE stores ADD COLUMN ${col} ${def}`);
+      }
+
+      const TENANT_TABLES = [
+        'products', 'banners', 'warehouses', 'product_batches', 'stock_movements',
+        'quotes', 'invoices', 'invoice_items', 'invoice_payments', 'custom_job_orders',
+        'parties', 'ledger_entries', 'expenses', 'b2b_orders',
+      ];
+      for (const tbl of TENANT_TABLES) {
+        const tCols = new Set((await db.all(`PRAGMA table_info(${tbl})`)).map((c) => c.name));
+        if (!tCols.has('storeId')) {
+          await db.exec(`ALTER TABLE ${tbl} ADD COLUMN storeId TEXT NOT NULL DEFAULT 'default-store'`);
+        }
+        await db.exec(`CREATE INDEX IF NOT EXISTS idx_${tbl}_store ON ${tbl}(storeId)`);
+      }
+
+      // Migrate legacy global settings into store_settings for default-store once
+      const ssCount = await db.get('SELECT COUNT(*) AS c FROM store_settings');
+      if (ssCount.c === 0) {
+        const oldSettings = await db.all("SELECT key, value FROM settings WHERE key != '_auth_secret'");
+        for (const r of oldSettings) {
+          await db.run(
+            'INSERT OR IGNORE INTO store_settings (storeId, key, value) VALUES (?, ?, ?)',
+            ['default-store', r.key, r.value]
+          );
+        }
+      }
+
+      // Default warehouse for default-store
+      const wh = await db.get("SELECT COUNT(*) AS c FROM warehouses WHERE storeId = 'default-store'");
       if (wh.c === 0) {
         await db.run(
-          'INSERT INTO warehouses (id, name, location) VALUES (?, ?, ?)',
-          ['main-showroom', 'Main Showroom', '']
+          'INSERT INTO warehouses (id, storeId, name, location) VALUES (?, ?, ?, ?)',
+          ['main-showroom', 'default-store', 'Main Showroom', '']
         );
       }
       await db.exec('PRAGMA foreign_keys = ON');

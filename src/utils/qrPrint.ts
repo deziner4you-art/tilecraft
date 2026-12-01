@@ -5,10 +5,11 @@ import { PRICING_UNIT_LABEL } from './estimate';
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
 /** Opens a print-ready QR label sheet for the given products (for showroom display boards). */
-export async function printProductQrLabels(products: Product[], shopName: string, publicUrl: string) {
+export async function printProductQrLabels(products: Product[], shopName: string, publicUrl: string, storeSlug?: string) {
   const base = (publicUrl || window.location.origin).replace(/\/+$/, '');
+  const storeParam = storeSlug && storeSlug !== 'default' ? `&store=${encodeURIComponent(storeSlug)}` : '';
   const cards = await Promise.all(products.map(async (p) => {
-    const url = `${base}/?product=${encodeURIComponent(p.id)}`;
+    const url = `${base}/?product=${encodeURIComponent(p.id)}${storeParam}`;
     const img = await QRCode.toDataURL(url, { margin: 1, width: 260 });
     const unit = PRICING_UNIT_LABEL[p.pricingMode || 'PER_BOX'].short;
     return `

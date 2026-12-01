@@ -1,8 +1,8 @@
 import { randomUUID } from 'crypto';
 
-// Phase 4: Customer & Supplier Ledgers, Daily Shop Expenses, and Net Profit & Loss (P&L).
+// Phase 4 + SaaS Multi-Tenant: Customer & Supplier Ledgers, Daily Expenses, and Net P&L.
 const PARTY_TYPES = ['CUSTOMER', 'SUPPLIER'];
-const ENTRY_TYPES = ['CHARGE', 'PAYMENT']; // CHARGE increases balance (sale/bill), PAYMENT decreases balance
+const ENTRY_TYPES = ['CHARGE', 'PAYMENT'];
 const METHODS = ['CASH', 'CARD', 'BANK_TRANSFER', 'CREDIT'];
 
 class HttpError extends Error {
@@ -13,8 +13,8 @@ const round = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const nowIso = () => new Date().toISOString();
 
 export function registerFinanceRoutes(app, getDb, auth) {
-  const ownerOnly = auth.requireRole('OWNER');
-  const ownerOrCashier = auth.requireRole('OWNER', 'CASHIER');
+  const ownerOnly = [...auth.requireRole('OWNER'), auth.requirePlan('PRO', 'ENTERPRISE')];
+  const ownerOrCashier = [...auth.requireRole('OWNER', 'CASHIER'), auth.requirePlan('PRO', 'ENTERPRISE')];
   const handle = (fn) => async (req, res) => {
     try {
       await fn(req, res);
@@ -23,11 +23,11 @@ export function registerFinanceRoutes(app, getDb, auth) {
     }
   };
 
-  // ---- Parties (Customers & Suppliers) -----------------------------------
   app.get('/api/parties', ownerOrCashier, handle(async (req, res) => {
     const db = await getDb();
-    const where = [];
-    const params = [];
+    const sid = req.user.storeId;
+    const where = ['p.storeId = ?'];
+    const params = [sid];
     if (req.query.type && PARTY_TYPES.includes(String(req.query.type))) {
       where.push('p.type = ?');
       params.push(req.query.type);
@@ -43,8 +43,8 @@ export function registerFinanceRoutes(app, getDb, auth) {
              COALESCE(SUM(CASE WHEN l.entryType = 'PAYMENT' THEN l.amount ELSE 0 END), 0) AS totalPaid,
              COUNT(l.id) AS entryCount
       FROM parties p
-      LEFT JOIN ledger_entries l ON l.partyId = p.id
-      ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
+      LEFT JOIN ledger_entries l ON l.partyId = p.id AND l.storeId = p.storeId
+      WHERE ${where.join(' AND ')}
       GROUP BY p.id
       ORDER BY p.name ASC
     `, params);
@@ -64,9 +64,9 @@ export function registerFinanceRoutes(app, getDb, auth) {
     const db = await getDb();
     const id = randomUUID();
     await db.run(
-      `INSERT INTO parties (id, type, name, phone, company, address, openingBalance, note, createdAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [id, type, String(name).trim(), phone || null, company || null, address || null, round(openingBalance), note || null, nowIso()]
+      `INSERT INTO parties (id, storeId, type, name, phone, company, address, openingBalance, note, createdAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, req.user.storeId, type, String(name).trim(), phone || null, company || null, address || null, round(openingBalance), note || null, nowIso()]
     );
     res.status(201).json({ id });
   }));
@@ -76,37 +76,35 @@ export function registerFinanceRoutes(app, getDb, auth) {
     if (!name || !String(name).trim()) throw new HttpError(400, 'Name is required');
     const db = await getDb();
     await db.run(
-      `UPDATE parties SET name = ?, phone = ?, company = ?, address = ?, openingBalance = ?, note = ? WHERE id = ?`,
-      [String(name).trim(), phone || null, company || null, address || null, round(openingBalance), note || null, req.params.id]
+      `UPDATE parties SET name = ?, phone = ?, company = ?, address = ?, openingBalance = ?, note = ? WHERE id = ? AND storeId = ?`,
+      [String(name).trim(), phone || null, company || null, address || null, round(openingBalance), note || null, req.params.id, req.user.storeId]
     );
     res.json({ success: true });
   }));
 
   app.delete('/api/parties/:id', ownerOnly, handle(async (req, res) => {
     const db = await getDb();
-    await db.run('DELETE FROM ledger_entries WHERE partyId = ?', [req.params.id]);
-    await db.run('DELETE FROM parties WHERE id = ?', [req.params.id]);
+    const sid = req.user.storeId;
+    await db.run('DELETE FROM ledger_entries WHERE partyId = ? AND storeId = ?', [req.params.id, sid]);
+    await db.run('DELETE FROM parties WHERE id = ? AND storeId = ?', [req.params.id, sid]);
     res.json({ success: true });
   }));
 
-  // ---- Ledger Entries & Statement ----------------------------------------
   app.get('/api/parties/:id/ledger', ownerOnly, handle(async (req, res) => {
     const db = await getDb();
-    const party = await db.get('SELECT * FROM parties WHERE id = ?', [req.params.id]);
+    const sid = req.user.storeId;
+    const party = await db.get('SELECT * FROM parties WHERE id = ? AND storeId = ?', [req.params.id, sid]);
     if (!party) throw new HttpError(404, 'Party not found');
     const entries = await db.all(
-      'SELECT * FROM ledger_entries WHERE partyId = ? ORDER BY entryDate ASC, createdAt ASC',
-      [req.params.id]
+      'SELECT * FROM ledger_entries WHERE partyId = ? AND storeId = ? ORDER BY entryDate ASC, createdAt ASC',
+      [req.params.id, sid]
     );
     let running = round(party.openingBalance);
     const withBalance = entries.map((e) => {
       running = round(running + (e.entryType === 'CHARGE' ? e.amount : -e.amount));
       return { ...e, runningBalance: running };
     });
-    res.json({
-      party: { ...party, currentBalance: running },
-      entries: withBalance.reverse(), // newest first for display
-    });
+    res.json({ party: { ...party, currentBalance: running }, entries: withBalance.reverse() });
   }));
 
   app.post('/api/parties/:id/ledger', ownerOnly, handle(async (req, res) => {
@@ -116,29 +114,29 @@ export function registerFinanceRoutes(app, getDb, auth) {
     if (!(amt > 0)) throw new HttpError(400, 'Amount must be greater than zero');
     if (method && !METHODS.includes(method)) throw new HttpError(400, 'Invalid payment method');
     const db = await getDb();
-    const party = await db.get('SELECT id FROM parties WHERE id = ?', [req.params.id]);
+    const sid = req.user.storeId;
+    const party = await db.get('SELECT id FROM parties WHERE id = ? AND storeId = ?', [req.params.id, sid]);
     if (!party) throw new HttpError(404, 'Party not found');
     const id = randomUUID();
     const now = nowIso();
     await db.run(
-      `INSERT INTO ledger_entries (id, partyId, entryType, amount, method, referenceId, note, entryDate, createdAt)
-       VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
-      [id, req.params.id, entryType, amt, method || null, note || null, entryDate || now, now]
+      `INSERT INTO ledger_entries (id, storeId, partyId, entryType, amount, method, referenceId, note, entryDate, createdAt)
+       VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
+      [id, sid, req.params.id, entryType, amt, method || null, note || null, entryDate || now, now]
     );
     res.status(201).json({ id });
   }));
 
   app.delete('/api/ledger/:entryId', ownerOnly, handle(async (req, res) => {
     const db = await getDb();
-    await db.run('DELETE FROM ledger_entries WHERE id = ?', [req.params.entryId]);
+    await db.run('DELETE FROM ledger_entries WHERE id = ? AND storeId = ?', [req.params.entryId, req.user.storeId]);
     res.json({ success: true });
   }));
 
-  // ---- Daily Shop Expenses -----------------------------------------------
   app.get('/api/expenses', ownerOnly, handle(async (req, res) => {
     const db = await getDb();
-    const where = [];
-    const params = [];
+    const where = ['storeId = ?'];
+    const params = [req.user.storeId];
     if (req.query.from) { where.push('expenseDate >= ?'); params.push(req.query.from); }
     if (req.query.to) { where.push('expenseDate < ?'); params.push(req.query.to); }
     if (req.query.category && req.query.category !== 'ALL') {
@@ -146,7 +144,7 @@ export function registerFinanceRoutes(app, getDb, auth) {
       params.push(req.query.category);
     }
     const rows = await db.all(
-      `SELECT * FROM expenses ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY expenseDate DESC, createdAt DESC LIMIT 300`,
+      `SELECT * FROM expenses WHERE ${where.join(' AND ')} ORDER BY expenseDate DESC, createdAt DESC LIMIT 300`,
       params
     );
     res.json(rows);
@@ -161,39 +159,36 @@ export function registerFinanceRoutes(app, getDb, auth) {
     const id = randomUUID();
     const now = nowIso();
     await db.run(
-      `INSERT INTO expenses (id, category, amount, paymentMethod, note, expenseDate, createdAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [id, String(category).trim(), amt, paymentMethod || 'CASH', note || null, expenseDate || now, now]
+      `INSERT INTO expenses (id, storeId, category, amount, paymentMethod, note, expenseDate, createdAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, req.user.storeId, String(category).trim(), amt, paymentMethod || 'CASH', note || null, expenseDate || now, now]
     );
     res.status(201).json({ id });
   }));
 
   app.delete('/api/expenses/:id', ownerOnly, handle(async (req, res) => {
     const db = await getDb();
-    await db.run('DELETE FROM expenses WHERE id = ?', [req.params.id]);
+    await db.run('DELETE FROM expenses WHERE id = ? AND storeId = ?', [req.params.id, req.user.storeId]);
     res.json({ success: true });
   }));
 
-  // ---- Net Profit & Loss (P&L) Dashboard ---------------------------------
   app.get('/api/finance/pnl', ownerOnly, handle(async (req, res) => {
     const db = await getDb();
+    const sid = req.user.storeId;
     const from = req.query.from || '0000';
     const to = req.query.to || '9999';
 
     const sales = await db.get(
       `SELECT COUNT(*) AS invoiceCount, COALESCE(SUM(total), 0) AS revenue, COALESCE(SUM(discount), 0) AS discounts
-       FROM invoices WHERE status != 'VOID' AND createdAt >= ? AND createdAt < ?`,
-      [from, to]
+       FROM invoices WHERE storeId = ? AND status != 'VOID' AND createdAt >= ? AND createdAt < ?`,
+      [sid, from, to]
     );
-
     const cogsRow = await db.get(
       `SELECT COALESCE(SUM(it.costTotal), 0) AS cogs
        FROM invoice_items it JOIN invoices i ON i.id = it.invoiceId
-       WHERE i.status != 'VOID' AND i.createdAt >= ? AND i.createdAt < ?`,
-      [from, to]
+       WHERE i.storeId = ? AND i.status != 'VOID' AND i.createdAt >= ? AND i.createdAt < ?`,
+      [sid, from, to]
     );
-
-    // Breakage loss from stock_movements in date range
     const breakageRow = await db.get(
       `SELECT COALESCE(SUM(
          (ABS(m.boxesDelta) + ABS(m.tilesDelta) * 1.0 / MAX(1, COALESCE(p.tilesPerBox, 1)))
@@ -202,35 +197,34 @@ export function registerFinanceRoutes(app, getDb, auth) {
        FROM stock_movements m
        LEFT JOIN product_batches b ON b.id = m.batchId
        LEFT JOIN products p ON p.id = m.productId
-       WHERE m.type = 'BREAKAGE' AND m.createdAt >= ? AND m.createdAt < ?`,
-      [from, to]
+       WHERE m.storeId = ? AND m.type = 'BREAKAGE' AND m.createdAt >= ? AND m.createdAt < ?`,
+      [sid, from, to]
     );
-
     const expByCategory = await db.all(
       `SELECT category, COALESCE(SUM(amount), 0) AS amount, COUNT(*) AS count
-       FROM expenses WHERE expenseDate >= ? AND expenseDate < ?
+       FROM expenses WHERE storeId = ? AND expenseDate >= ? AND expenseDate < ?
        GROUP BY category ORDER BY amount DESC`,
-      [from, to]
+      [sid, from, to]
     );
     const operatingExpenses = round(expByCategory.reduce((s, r) => s + r.amount, 0));
 
-    // All-time party balances (receivables from customers vs payables to suppliers)
     const partyBalances = await db.all(`
       SELECT p.type,
              p.openingBalance
              + COALESCE(SUM(CASE WHEN l.entryType = 'CHARGE' THEN l.amount ELSE 0 END), 0)
              - COALESCE(SUM(CASE WHEN l.entryType = 'PAYMENT' THEN l.amount ELSE 0 END), 0) AS bal
       FROM parties p
-      LEFT JOIN ledger_entries l ON l.partyId = p.id
+      LEFT JOIN ledger_entries l ON l.partyId = p.id AND l.storeId = p.storeId
+      WHERE p.storeId = ?
       GROUP BY p.id
-    `);
+    `, [sid]);
     const ledgerReceivables = round(partyBalances.filter((r) => r.type === 'CUSTOMER' && r.bal > 0).reduce((s, r) => s + r.bal, 0));
     const payablesTotal = round(partyBalances.filter((r) => r.type === 'SUPPLIER' && r.bal > 0).reduce((s, r) => s + r.bal, 0));
 
-    // Unlinked walk-in invoice balances (so receivables reflect both ledger & walk-in udhaar)
     const walkInUnpaid = await db.get(
       `SELECT COALESCE(SUM(balanceDue), 0) AS amt FROM invoices
-       WHERE status NOT IN ('VOID', 'PAID') AND balanceDue > 0 AND (partyId IS NULL OR partyId = '')`
+       WHERE storeId = ? AND status NOT IN ('VOID', 'PAID') AND balanceDue > 0 AND (partyId IS NULL OR partyId = '')`,
+      [sid]
     );
 
     const revenue = round(sales.revenue);

@@ -41,6 +41,8 @@ export interface ShopSettings {
   address: string;
   defaultWastage: string;
   publicUrl: string;
+  storeSlug?: string;
+  planTier?: PlanTier;
 }
 
 export interface QuoteRecord {
@@ -262,7 +264,8 @@ export interface PnLReport {
   payablesTotal: number;
 }
 
-export type UserRole = 'OWNER' | 'CASHIER' | 'GODOWN_MANAGER' | 'B2B_DEALER';
+export type UserRole = 'SUPER_ADMIN' | 'OWNER' | 'CASHIER' | 'GODOWN_MANAGER' | 'B2B_DEALER';
+export type PlanTier = 'STARTER' | 'PRO' | 'ENTERPRISE';
 
 export interface AuthUser {
   id: string;
@@ -271,6 +274,26 @@ export interface AuthUser {
   username: string;
   phone?: string;
   role: UserRole;
+  storeName?: string;
+  storeSlug?: string;
+  planTier?: PlanTier;
+  storeExpiresAt?: string | null;
+}
+
+export interface StoreSummary {
+  id: string;
+  name: string;
+  slug: string;
+  planTier: PlanTier;
+  isActive: number;
+  expiresAt?: string | null;
+  ownerName?: string;
+  ownerPhone?: string;
+  userCount: number;
+  productCount: number;
+  invoiceCount: number;
+  totalRevenue: number;
+  createdAt: string;
 }
 
 export interface StaffUser extends AuthUser {

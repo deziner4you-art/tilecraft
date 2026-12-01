@@ -9,12 +9,14 @@ const labelCls = 'block text-[11px] font-bold text-slate-500 mb-1';
 const money = (n: number) => `PKR ${Math.round(n).toLocaleString()}`;
 
 const ROLE_LABEL: Record<UserRole, string> = {
+  SUPER_ADMIN: 'Super Admin',
   OWNER: 'Owner / Admin',
   CASHIER: 'Cashier / Sales',
   GODOWN_MANAGER: 'Godown Manager',
   B2B_DEALER: 'B2B Sub-Dealer',
 };
 const ROLE_BADGE: Record<UserRole, string> = {
+  SUPER_ADMIN: 'bg-fuchsia-100 text-fuchsia-700',
   OWNER: 'bg-purple-100 text-purple-700',
   CASHIER: 'bg-indigo-100 text-indigo-700',
   GODOWN_MANAGER: 'bg-emerald-100 text-emerald-700',

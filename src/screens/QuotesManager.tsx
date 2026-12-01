@@ -65,7 +65,7 @@ export default function QuotesManager() {
         </div>
         <div className="flex flex-wrap gap-3 items-center">
           <button type="submit" className="px-5 py-2.5 rounded-xl bg-sky-500 text-white font-bold text-sm flex items-center gap-2 active:scale-95"><Save size={16} /> Save Settings</button>
-          <button type="button" onClick={() => printProductQrLabels(products, form.shopName, form.publicUrl)} disabled={products.length === 0} className="px-5 py-2.5 rounded-xl bg-white border border-slate-200 text-slate-700 font-bold text-sm flex items-center gap-2 hover:bg-slate-50 disabled:opacity-50">
+          <button type="button" onClick={() => printProductQrLabels(products, form.shopName, form.publicUrl, settings.storeSlug)} disabled={products.length === 0} className="px-5 py-2.5 rounded-xl bg-white border border-slate-200 text-slate-700 font-bold text-sm flex items-center gap-2 hover:bg-slate-50 disabled:opacity-50">
             <QrCode size={16} /> Print QR Labels (all tiles)
           </button>
           {saved && <span className="text-sm font-bold text-emerald-600">Saved ✔</span>}
