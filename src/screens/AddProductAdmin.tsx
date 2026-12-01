@@ -22,7 +22,7 @@ import { API_URL } from '../utils/api';
 type AdminTab = 'pos' | 'sales' | 'finance' | 'catalog' | 'counter' | 'inventory' | 'quotes' | 'team';
 
 export default function AddProductAdmin() {
-  const { addProduct, updateProduct, deleteProduct, products, preferredUnit, banners, addBanner, updateBanner, deleteBanner, settings } = useTileContext();
+  const { addProduct, updateProduct, deleteProduct, products, preferredUnit, banners, addBanner, updateBanner, deleteBanner, settings, refreshProducts } = useTileContext();
 
   const [activeSubTab, setActiveSubTab] = useState<AdminTab>('pos');
   const [authUser, setAuthUser] = useState<AuthUser | null>(() => getAuthUser());
@@ -71,23 +71,23 @@ export default function AddProductAdmin() {
   const [purchaseCost, setPurchaseCost] = useState<number | ''>('');
   const [wholesalePrice, setWholesalePrice] = useState<number | ''>('');
   const [lowStockThreshold, setLowStockThreshold] = useState<number | ''>(10);
+  const [openingStock, setOpeningStock] = useState<number | ''>('');
+  const [initialBatchCode, setInitialBatchCode] = useState('');
 
   const isBoxPricing = pricingMode === 'PER_BOX';
 
-  // Cost fields (purchaseCost, wholesalePrice) are stripped from the public catalog; load them for admins
-  const [adminCosts, setAdminCosts] = useState<Record<string, { purchaseCost?: number; wholesalePrice?: number }>>({});
+  // Load authoritative shop products (including cost & wholesale fields) directly from /api/products
+  const [adminProducts, setAdminProducts] = useState<Product[]>([]);
+  const loadAdminProducts = async () => {
+    if (!isAuthenticated || authUser?.role === 'B2B_DEALER' || authUser?.role === 'SUPER_ADMIN') return;
+    try {
+      const r = await fetch(`${API_URL}/products`, { headers: authHeaders() });
+      if (r.ok) setAdminProducts(await r.json());
+    } catch (e) { console.error(e); }
+  };
   useEffect(() => {
-    if (!isAuthenticated || authUser?.role === 'B2B_DEALER') return;
-    const t = setTimeout(async () => {
-      try {
-        const r = await fetch(`${API_URL}/products`, { headers: authHeaders() });
-        if (!r.ok) return;
-        const list: Product[] = await r.json();
-        setAdminCosts(Object.fromEntries(list.map(p => [p.id, { purchaseCost: p.purchaseCost, wholesalePrice: p.wholesalePrice }])));
-      } catch (e) { console.error(e); }
-    }, 400);
-    return () => clearTimeout(t);
-  }, [isAuthenticated, authUser?.role, products]);
+    loadAdminProducts();
+  }, [isAuthenticated, authUser?.id, authUser?.role, products.length]);
   const pricingLabel: Record<PricingMode, string> = {
     PER_BOX: 'Box', PER_SQFT: 'Sq.Ft', PER_SQM: 'Sq.M', PER_RUNNING_FT: 'Running Ft', PER_PIECE: 'Piece',
   };
@@ -131,10 +131,8 @@ export default function AddProductAdmin() {
   };
 
   const startEditing = (pId: string) => {
-    const p0 = products.find(prod => prod.id === pId);
-    if (!p0) return;
-    // Public catalog data omits cost fields; merge them from the admin-only list
-    const p = { ...p0, ...(adminCosts[pId] || {}) };
+    const p = adminProducts.find(prod => prod.id === pId) || products.find(prod => prod.id === pId);
+    if (!p) return;
     setEditingId(p.id);
     setName(p.name);
     setUnit(preferredUnit);
@@ -174,9 +172,11 @@ export default function AddProductAdmin() {
     setPurchaseCost('');
     setWholesalePrice('');
     setLowStockThreshold(10);
+    setOpeningStock('');
+    setInitialBatchCode('');
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name || !tileWidth || !tileHeight || !boxPrice) return;
     if (isBoxPricing && !tilesPerBox) return;
@@ -201,15 +201,37 @@ export default function AddProductAdmin() {
     };
 
     if (editingId) {
-      updateProduct(editingId, pData);
+      const ok = await updateProduct(editingId, pData);
+      if (!ok) return;
       setSuccessMsg('Product updated successfully! ✨');
     } else {
-      addProduct(pData);
-      setSuccessMsg('Product added successfully! ✨');
+      const createdId = await addProduct(pData);
+      if (!createdId) return;
+      // If Opening Stock was entered, automatically create initial stock batch so it shows In Stock immediately
+      const initBoxes = Number(openingStock) || 0;
+      if (initBoxes > 0 && hasPlan('PRO')) {
+        try {
+          await fetch(`${API_URL}/stock/in`, {
+            method: 'POST',
+            headers: authHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({
+              productId: createdId,
+              boxes: initBoxes,
+              unitPrice: Number(purchaseCost) || 0,
+              batchCode: initialBatchCode.trim() || 'OPENING',
+              note: 'Opening stock added with product',
+            }),
+          });
+        } catch (err) {
+          console.error('Failed to add opening stock:', err);
+        }
+      }
+      setSuccessMsg(initBoxes > 0 ? 'Product & opening stock added! ✨' : 'Product added successfully! ✨');
     }
 
     cancelEditing();
-    
+    await loadAdminProducts();
+    await refreshProducts();
     setTimeout(() => setSuccessMsg(''), 3000);
   };
 
@@ -588,6 +610,19 @@ export default function AddProductAdmin() {
                   </div>
                 </div>
 
+                {!editingId && hasPlan('PRO') && (
+                  <div className="grid grid-cols-2 gap-4 bg-emerald-50/70 p-3.5 rounded-2xl border border-emerald-200">
+                    <div>
+                      <label className="block text-sm font-bold text-emerald-800 mb-1.5">Opening Stock ({pricingLabel[pricingMode]}s)</label>
+                      <input type="number" min="0" step="any" value={openingStock} onChange={e => setOpeningStock(e.target.value === '' ? '' : Number(e.target.value))} className="w-full px-4 py-2.5 rounded-xl border-2 border-emerald-200 bg-white focus:border-emerald-500 outline-none font-bold text-slate-800 shadow-sm" placeholder="e.g. 50" />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-bold text-emerald-800 mb-1.5">Initial Batch / Shade</label>
+                      <input type="text" value={initialBatchCode} onChange={e => setInitialBatchCode(e.target.value)} className="w-full px-4 py-2.5 rounded-xl border-2 border-emerald-200 bg-white focus:border-emerald-500 outline-none font-medium text-slate-800 shadow-sm" placeholder="e.g. A-101" />
+                    </div>
+                  </div>
+                )}
+
                 <div>
                   <label className="block text-sm font-bold text-slate-700 mb-2">Product Image</label>
                   <div className="flex items-center gap-4">
@@ -628,9 +663,9 @@ export default function AddProductAdmin() {
 
             {/* List of Products */}
             <div className="lg:col-span-7 mt-8 lg:mt-0">
-              <h2 className="text-xl font-bold text-slate-800 mb-4 px-2">Existing Products ({products.length})</h2>
+              <h2 className="text-xl font-bold text-slate-800 mb-4 px-2">Existing Products ({adminProducts.length})</h2>
               <div className="space-y-3">
-                {products.map((p, i) => (
+                {adminProducts.map((p, i) => (
                   <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.05 }} key={p.id} className="bg-white/60 p-3 rounded-2xl border border-white/80 shadow-sm flex flex-col gap-3 backdrop-blur-md">
                     <div className="flex justify-between items-center">
                       <div className="flex items-center gap-3">
@@ -641,7 +676,11 @@ export default function AddProductAdmin() {
                         )}
                         <div>
                           <p className="font-bold text-slate-700 leading-tight">{p.name} <span className="ml-1 align-middle text-[10px] px-2 py-0.5 rounded-full bg-fuchsia-100 text-fuchsia-700 font-bold">{p.tileType || 'BOXED'}{p.originCountry ? ` · ${p.originCountry}` : ''}</span></p>
-                          <p className="text-slate-500 text-xs font-semibold">{formatUnit(p.tileWidth, preferredUnit)} x {formatUnit(p.tileHeight, preferredUnit)} • PKR {p.boxPrice}/{({ PER_BOX: 'box', PER_SQFT: 'sq.ft', PER_SQM: 'sq.m', PER_RUNNING_FT: 'running ft', PER_PIECE: 'piece' } as Record<string, string>)[p.pricingMode || 'PER_BOX']}</p>
+                          <p className="text-slate-500 text-xs font-semibold">
+                            {formatUnit(p.tileWidth, preferredUnit)} x {formatUnit(p.tileHeight, preferredUnit)} • PKR {p.boxPrice}/{({ PER_BOX: 'box', PER_SQFT: 'sq.ft', PER_SQM: 'sq.m', PER_RUNNING_FT: 'running ft', PER_PIECE: 'piece' } as Record<string, string>)[p.pricingMode || 'PER_BOX']}
+                            {p.purchaseCost ? ` • Cost PKR ${p.purchaseCost}` : ''}
+                            {p.wholesalePrice ? ` • B2B PKR ${p.wholesalePrice}` : ''}
+                          </p>
                         </div>
                       </div>
                       
@@ -649,17 +688,17 @@ export default function AddProductAdmin() {
                         <button onClick={() => printProductQrLabels([p], settings.shopName, settings.publicUrl, authUser?.storeSlug || settings.storeSlug)} className="p-2 bg-slate-100 text-slate-600 hover:bg-slate-200 rounded-xl transition-colors" title="Print QR label">
                           <QrCode size={18} />
                         </button>
-                        <button onClick={() => startEditing(p.id)} className="p-2 bg-blue-50 text-blue-600 hover:bg-blue-100 hover:text-blue-700 rounded-xl transition-colors">
+                        <button onClick={() => startEditing(p.id)} className="p-2 bg-blue-50 text-blue-600 hover:bg-blue-100 hover:text-blue-700 rounded-xl transition-colors" title="Edit Product & Photo">
                           <Edit2 size={18} />
                         </button>
-                        <button onClick={() => deleteProduct(p.id)} className="p-2 bg-rose-50 text-rose-500 hover:bg-rose-100 hover:text-rose-600 rounded-xl transition-colors" title="Delete Product">
+                        <button onClick={async () => { await deleteProduct(p.id); await loadAdminProducts(); }} className="p-2 bg-rose-50 text-rose-500 hover:bg-rose-100 hover:text-rose-600 rounded-xl transition-colors" title="Delete Product">
                           <Trash2 size={18} />
                         </button>
                       </div>
                     </div>
                   </motion.div>
                 ))}
-                {products.length === 0 && <p className="text-slate-500 text-sm px-2 italic">No products in catalog yet.</p>}
+                {adminProducts.length === 0 && <p className="text-slate-500 text-sm px-2 italic">No products in catalog yet.</p>}
               </div>
 
               {/* Manage Banners */}

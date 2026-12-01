@@ -7,9 +7,9 @@ import { API_URL, withStoreQuery } from '../utils/api';
 
 interface TileContextType {
   products: Product[];
-  addProduct: (product: Omit<Product, 'id'>) => void;
-  updateProduct: (id: string, product: Omit<Product, 'id'>) => void;
-  deleteProduct: (id: string) => void;
+  addProduct: (product: Omit<Product, 'id'>) => Promise<string | null>;
+  updateProduct: (id: string, product: Omit<Product, 'id'>) => Promise<boolean>;
+  deleteProduct: (id: string) => Promise<void>;
   banners: Banner[];
   addBanner: (banner: Omit<Banner, 'id'>) => void;
   updateBanner: (id: string, banner: Omit<Banner, 'id'>) => void;
@@ -111,33 +111,45 @@ export const TileProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   // Products
-  const addProduct = async (productData: Omit<Product, 'id'>) => {
+  const addProduct = async (productData: Omit<Product, 'id'>): Promise<string | null> => {
     const newProduct: Product = { ...productData, id: generateId() };
-    setProducts([...products, newProduct]); // Optimistic update
-    
     try {
-      await fetch(`${API_URL}/products`, {
+      const res = await fetch(`${API_URL}/products`, {
         method: 'POST',
         headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(newProduct)
       });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        alert(err.error || 'Failed to save product');
+        return null;
+      }
+      setProducts(prev => [...prev, newProduct]);
+      return newProduct.id;
     } catch (e) {
       console.error(e);
       alert('Failed to save to backend');
+      return null;
     }
   };
 
-  const updateProduct = async (id: string, productData: Omit<Product, 'id'>) => {
-    setProducts(products.map(p => p.id === id ? { ...productData, id } : p)); // Optimistic
-    
+  const updateProduct = async (id: string, productData: Omit<Product, 'id'>): Promise<boolean> => {
     try {
-      await fetch(`${API_URL}/products/${id}`, {
+      const res = await fetch(`${API_URL}/products/${id}`, {
         method: 'PUT',
         headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(productData)
       });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        alert(err.error || 'Failed to update product');
+        return false;
+      }
+      setProducts(prev => prev.map(p => p.id === id ? { ...productData, id } : p));
+      return true;
     } catch (e) {
       console.error(e);
+      return false;
     }
   };
 
